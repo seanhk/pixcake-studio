@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>像素蛋糕 Studio · AI人像精修复现版</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Toolbar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <rect x="2" y="2" width="20" height="20" rx="6" fill="url(#pg)" />
+              <circle cx="12" cy="10" r="3.5" fill="#fff" fill-opacity="0.95" />
+              <path d="M6.5 18.2c1.2-2.6 3.1-3.9 5.5-3.9s4.3 1.3 5.5 3.9" stroke="#fff" stroke-width="2" stroke-linecap="round" />
+              <defs>
+                <linearGradient id="pg" x1="2" y1="2" x2="22" y2="22">
+                  <stop stop-color="#3b82f6" />
+                  <stop offset="1" stop-color="#8b5cf6" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <span class="brand-name">像素蛋糕</span>
+          <span class="brand-badge">PRO</span>
+        </div>
+        <div class="divider-v"></div>
+        <label class="btn btn-ghost btn-sm" for="fileInput" title="导入本地照片 (支持多选/拖拽)">
+          导入照片
+        </label>
+        <input id="fileInput" type="file" accept="image/*" multiple hidden />
+        <button id="btnSample" class="btn btn-ghost btn-sm" title="重新生成内置人像样例">载入样例</button>
+      </div>
+
+      <div class="topbar-center">
+        <span id="projectTitle" class="project-title">婚纱人像精修项目_01</span>
+        <span id="statusPill" class="status-pill">就绪</span>
+      </div>
+
+      <div class="topbar-right">
+        <button id="btnUndo" class="btn btn-icon" title="撤销 (Ctrl+Z)" disabled>撤销</button>
+        <button id="btnRedo" class="btn btn-icon" title="重做 (Ctrl+Y)" disabled>重做</button>
+        <button id="btnReset" class="btn btn-ghost btn-sm" title="重置当前照片参数 (R)">重置</button>
+        <div class="divider-v"></div>
+        <button id="btnCompare" class="btn btn-ghost btn-sm active" title="切换分屏对比 (\)">对比</button>
+        <button id="btnSkinMask" class="btn btn-ghost btn-sm" title="可视化皮肤识别蒙版">肤色蒙版</button>
+        <div class="divider-v"></div>
+        <button id="btnSyncAll" class="btn btn-secondary btn-sm" title="将当前参数同步至全部照片">批量同步</button>
+        <button id="btnExportOpen" class="btn btn-primary btn-sm">导出</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Left Filmstrip / Gallery -->
+      <aside class="sidebar-left">
+        <div class="sidebar-header">
+          <span>图库 (<span id="photoCount">0</span>)</span>
+          <select id="filterSelect" class="mini-select" aria-label="筛选照片">
+            <option value="all">全部</option>
+            <option value="edited">已精修</option>
+            <option value="raw">未处理</option>
+          </select>
+        </div>
+        <div id="filmstrip" class="filmstrip" aria-label="照片缩略图列表"></div>
+        <div class="drop-hint" id="dropHint">拖拽 JPG / PNG / WebP 到此处导入</div>
+      </aside>
+
+      <!-- Center Viewport -->
+      <section class="viewport" id="viewport">
+        <div class="viewport-canvas-wrap" id="canvasWrap">
+          <div class="stage" id="stage">
+            <canvas id="canvasOriginal"></canvas>
+            <div class="after-clip" id="afterClip">
+              <canvas id="canvasEdited"></canvas>
+            </div>
+            <canvas id="canvasOverlay"></canvas>
+            <div class="split-handle" id="splitHandle" title="左右拖动对比原图与精修图">
+              <div class="split-line"></div>
+              <div class="split-knob">⟨⟩</div>
+              <span class="split-tag split-tag-left">原图</span>
+              <span class="split-tag split-tag-right">精修</span>
+            </div>
+          </div>
+          <div class="viewport-drop-overlay" id="dropOverlay">释放以导入照片</div>
+        </div>
+
+        <!-- Bottom Viewport Bar -->
+        <footer class="viewport-bar">
+          <div class="viewport-info">
+            <span id="metaName">—</span>
+            <span class="dot">·</span>
+            <span id="metaDims">0 × 0</span>
+            <span class="dot">·</span>
+            <span id="metaTime">渲染 0ms</span>
+          </div>
+          <div class="viewport-controls">
+            <button id="btnZoomOut" class="btn btn-icon-xs" title="缩小">−</button>
+            <span id="zoomLabel" class="zoom-label">100%</span>
+            <button id="btnZoomIn" class="btn btn-icon-xs" title="放大">+</button>
+            <button id="btnZoomFit" class="btn btn-ghost btn-xs" title="适应窗口">适应</button>
+            <div class="divider-v"></div>
+            <button id="btnPeekOriginal" class="btn btn-ghost btn-xs" title="按住查看原图 (Space)">按住看原图</button>
+          </div>
+        </footer>
+      </section>
+
+      <!-- Right Inspector Panel -->
+      <aside class="inspector">
+        <div class="inspector-content">
+          <!-- Histogram -->
+          <div class="histogram-box">
+            <div class="histogram-head">
+              <span>直方图</span>
+              <span id="skinCoverage" class="muted">肤色占比 —</span>
+            </div>
+            <canvas id="histogramCanvas" width="260" height="72"></canvas>
+          </div>
+
+          <!-- Tab: Portrait Retouch -->
+          <div class="tab-panel active" data-panel="portrait">
+            <div class="panel-title">人像精修</div>
+            <div id="portraitSliders" class="slider-group-list"></div>
+          </div>
+
+          <!-- Tab: Reshape (Face / Features / Body) -->
+          <div class="tab-panel" data-panel="reshape">
+            <div class="panel-title">面部与身材重塑</div>
+            <div class="panel-actions">
+              <button id="btnAutoLandmarks" class="btn btn-primary btn-xs" type="button" title="优先调用本地/CDN MediaPipe 自动检测五官，离线时自动回退至肤色启发式估算">自动识别五官/体型</button>
+            </div>
+            <div class="panel-actions">
+              <button id="btnToggleLandmarks" class="btn btn-secondary btn-xs" type="button" title="在画布上显示并拖动五官与身材锚点">显示/校准定位点</button>
+              <button id="btnResetReshape" class="btn btn-ghost btn-xs" type="button" title="复位全部形变滑杆与液化网格">复位形变</button>
+            </div>
+            <div id="reshapeSliders" class="slider-group-list"></div>
+          </div>
+
+          <!-- Tab: Brush Retouch (Liquify / Heal / Clone / Brighten) -->
+          <div class="tab-panel" data-panel="brush">
+            <div class="panel-title">修图笔与液化</div>
+            <div id="brushToolGrid" class="brush-grid">
+              <button class="tool-btn" type="button" data-tool="push">向前推拉</button>
+              <button class="tool-btn" type="button" data-tool="bloat">膨胀放大</button>
+              <button class="tool-btn" type="button" data-tool="pinch">收缩瘦化</button>
+              <button class="tool-btn" type="button" data-tool="reconstruct">平滑还原</button>
+              <button class="tool-btn" type="button" data-tool="heal">祛痘祛斑</button>
+              <button class="tool-btn" type="button" data-tool="bgClean">智能消除</button>
+              <button class="tool-btn" type="button" data-tool="clone">仿制图章</button>
+              <button class="tool-btn" type="button" data-tool="brighten">淡纹提亮</button>
+              <button class="tool-btn" type="button" data-tool="localSmooth">局部磨皮</button>
+              <button class="tool-btn" type="button" data-tool="localBlur">局部虚化</button>
+              <button class="tool-btn active" type="button" data-tool="none">关闭画笔</button>
+            </div>
+            <div class="slider-item">
+              <div class="slider-head">
+                <span class="slider-label">笔刷半径</span>
+                <span id="brushRadiusVal" class="slider-val">36px</span>
+              </div>
+              <input id="brushRadius" type="range" min="5" max="120" step="1" value="36" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-head">
+                <span class="slider-label">笔刷力度</span>
+                <span id="brushStrengthVal" class="slider-val">65</span>
+              </div>
+              <input id="brushStrength" type="range" min="1" max="100" step="1" value="65" />
+            </div>
+            <div class="panel-actions">
+              <button id="btnUndoStroke" class="btn btn-secondary btn-xs" type="button">撤销上一笔</button>
+              <button id="btnClearStrokes" class="btn btn-ghost btn-xs" type="button">清空液化与笔触</button>
+            </div>
+            <div class="tool-hint">Alt+点击拾取仿制源 | [ / ] 调笔刷大小 | Space 按住看原图 | Esc 退出画笔</div>
+          </div>
+
+          <!-- Tab: Color Grading -->
+          <div class="tab-panel" data-panel="color">
+            <div class="panel-title">光影与调色</div>
+            <div class="curve-card">
+              <div class="curve-head">
+                <div class="curve-tabs" id="curveTabs">
+                  <button type="button" class="curve-tab active" data-channel="rgb">RGB</button>
+                  <button type="button" class="curve-tab" data-channel="r">R</button>
+                  <button type="button" class="curve-tab" data-channel="g">G</button>
+                  <button type="button" class="curve-tab" data-channel="b">B</button>
+                </div>
+                <button type="button" id="btnResetCurves" class="btn btn-ghost btn-xs" title="重置全部通道曲线">重置曲线</button>
+              </div>
+              <canvas id="curveCanvas" width="248" height="176"></canvas>
+              <div class="curve-hint">点击添加控制点 · 拖动调整 · 双击内部点删除</div>
+            </div>
+            <div id="colorSliders" class="slider-group-list"></div>
+          </div>
+
+          <!-- Tab: HSL -->
+          <div class="tab-panel" data-panel="hsl">
+            <div class="panel-title">HSL 分区调色</div>
+            <div class="hsl-swatches" id="hslSwatches"></div>
+            <div id="hslSliders" class="slider-group-list"></div>
+          </div>
+
+          <!-- Tab: Crop / Straighten / Rotate / Flip -->
+          <div class="tab-panel" data-panel="crop">
+            <div class="panel-title">裁剪与构图</div>
+            <div class="group-divider" style="margin-top:0;padding-top:0;border-top:none;">画幅比例</div>
+            <div id="cropAspectGrid" class="crop-grid">
+              <button type="button" class="tool-btn active" data-aspect="free">自由</button>
+              <button type="button" class="tool-btn" data-aspect="orig">原比例</button>
+              <button type="button" class="tool-btn" data-aspect="1:1">1:1</button>
+              <button type="button" class="tool-btn" data-aspect="4:5">4:5</button>
+              <button type="button" class="tool-btn" data-aspect="3:4">3:4</button>
+              <button type="button" class="tool-btn" data-aspect="16:9">16:9</button>
+              <button type="button" class="tool-btn crop-span2" data-aspect="5:7">证件照 5:7</button>
+            </div>
+            <div class="group-divider">旋转与翻转</div>
+            <div class="crop-grid">
+              <button type="button" id="btnRotateLeft" class="tool-btn">向左 90°</button>
+              <button type="button" id="btnRotateRight" class="tool-btn">向右 90°</button>
+              <button type="button" id="btnFlipH" class="tool-btn">水平翻转</button>
+              <button type="button" id="btnFlipV" class="tool-btn">垂直翻转</button>
+            </div>
+            <div class="slider-item">
+              <div class="slider-head">
+                <span class="slider-label" id="straightenLabel" title="双击归零">拉直角度</span>
+                <span id="straightenVal" class="slider-val">0°</span>
+              </div>
+              <input id="straightenAngle" type="range" min="-45" max="45" step="0.5" value="0" />
+            </div>
+            <div class="panel-actions">
+              <button type="button" id="btnResetCrop" class="btn btn-secondary btn-xs">重置裁剪与构图</button>
+            </div>
+            <div class="tool-hint">无损非破坏性裁剪：预览与全分辨率导出保持一致；导出 PNG 自动写入配方元数据。</div>
+          </div>
+
+          <!-- Tab: Presets -->
+          <div class="tab-panel" data-panel="presets">
+            <div class="panel-title">商业预设</div>
+            <div class="preset-actions">
+              <label class="btn btn-secondary btn-xs" for="presetInput" title="支持导入 .cube (3D LUT) / .xmp (Lightroom) / .json 预设">导入文件</label>
+              <input id="presetInput" type="file" accept=".cube,.xmp,.json" multiple hidden />
+              <label class="btn btn-secondary btn-xs" for="refImgInput" title="导入一张已修好的参考图，自动反推影调与色彩参数">参考图仿色</label>
+              <input id="refImgInput" type="file" accept="image/*" hidden />
+            </div>
+            <div class="preset-actions">
+              <button id="btnImportCode" class="btn btn-secondary btn-xs" title="粘贴 PXCK1:... 离线预设口令导入">口令导入</button>
+              <button id="btnCopyCode" class="btn btn-ghost btn-xs" title="将当前参数生成可分享的 PXCK1 离线口令并复制">复制口令</button>
+              <button id="btnExportPreset" class="btn btn-ghost btn-xs" title="将当前参数导出为 JSON 预设">导出</button>
+            </div>
+            <div class="preset-actions">
+              <button id="btnDownloadClut" class="btn btn-ghost btn-xs" title="下载 512×512 基准色卡 PNG，放进像素蛋糕套预设后导回即可 1:1 复刻色彩">下载色卡</button>
+              <label class="btn btn-secondary btn-xs" for="clutImgInput" title="导入在像素蛋糕套过预设的色卡图，自动提取 3D LUT">色卡提取LUT</label>
+              <input id="clutImgInput" type="file" accept="image/*" hidden />
+            </div>
+            <div id="lutControl" class="slider-item" hidden>
+              <div class="slider-head">
+                <span class="slider-label">LUT 强度</span>
+                <span id="lutStrengthVal" class="slider-val">100</span>
+              </div>
+              <input id="lutStrength" type="range" min="0" max="100" value="100" />
+            </div>
+            <div id="presetGrid" class="preset-grid"></div>
+          </div>
+        </div>
+
+        <!-- Right-most Vertical Rail -->
+        <nav class="inspector-rail" aria-label="功能面板切换">
+          <button class="rail-btn active" data-tab="portrait" title="人像精修">人像</button>
+          <button class="rail-btn" data-tab="reshape" title="面部与身材重塑">重塑</button>
+          <button class="rail-btn" data-tab="brush" title="液化与修图笔">修图笔</button>
+          <button class="rail-btn" data-tab="color" title="光影调色">调色</button>
+          <button class="rail-btn" data-tab="hsl" title="HSL 分区">HSL</button>
+          <button class="rail-btn" data-tab="crop" title="裁剪与构图">裁剪</button>
+          <button class="rail-btn" data-tab="presets" title="商业预设">预设</button>
+        </nav>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Export Modal -->
+  <div class="modal-backdrop" id="exportModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+      <div class="modal-head">
+        <h2 id="exportTitle">导出精修成片</h2>
+        <button id="btnExportClose" class="btn btn-icon-xs" aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <label for="exportFormat">文件格式</label>
+          <select id="exportFormat" class="input">
+            <option value="image/jpeg">JPEG (.jpg)</option>
+            <option value="image/png">PNG (.png 无损)</option>
+            <option value="image/webp">WebP (.webp)</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="exportQuality">压缩质量: <span id="exportQualityVal">92</span>%</label>
+          <input id="exportQuality" type="range" min="40" max="100" value="92" />
+        </div>
+        <div class="form-row">
+          <label for="exportScale">输出分辨率</label>
+          <select id="exportScale" class="input">
+            <option value="1">原始尺寸 (100%)</option>
+            <option value="0.75">中尺寸 (75%)</option>
+            <option value="0.5">社交预览 (50%)</option>
+          </select>
+        </div>
+        <div class="form-row form-check">
+          <input id="exportWatermark" type="checkbox" />
+          <label for="exportWatermark">添加右下角样片水印</label>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnExportCancel" class="btn btn-ghost">取消</button>
+        <button id="btnExportBatch" class="btn btn-secondary">导出全部</button>
+        <button id="btnExportCurrent" class="btn btn-primary">导出当前照片</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
